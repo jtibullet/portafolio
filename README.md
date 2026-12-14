@@ -129,3 +129,9 @@ Email alerts (the server checks the watchlist every `ALERT_CHECK_MINUTES`, defau
 | `ALERT_CHECK_MINUTES` | Optional, minutes between checks (minimum 5). |
 
 On Render add them in the service's Environment tab. Press "Send test email" in the Trading tab to confirm they work. Alerts only fire while the server is running, which is why the app needs to be published.
+
+## Combination search (7 assets)
+
+The **Search** tab looks, inside the NASDAQ-100, the IPSA or a list you type, for the k-asset combination (7 by default) with the best Sharpe, and then tests that rule with a quarterly walk-forward against the whole universe, random k-asset portfolios and a benchmark, with your trading costs. It shows a deflated Sharpe (probability that the result is not just luck from trying thousands of combinations) and a button to load the chosen assets into the normal analysis.
+
+Caveats: the universes are today's index members (survivorship bias), the search is local rather than exhaustive, the deflated Sharpe is an approximation, and the IPSA series is a CLP price index without dividends. The symbol lists live in `src/engine/universes.ts`; Yahoo may reject some of them, which the tab reports and skips. Real downloads of ~100 symbols happen in chunks and need Yahoo access (your PC, not the cloud sandbox).

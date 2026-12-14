@@ -22,6 +22,7 @@ const DashboardTab = lazy(() => import('./components/dashboard/DashboardTab').th
 const AnalyticsTab = lazy(() => import('./components/analytics/AnalyticsTab').then(m => ({ default: m.AnalyticsTab })));
 const BacktestTab = lazy(() => import('./components/backtest/BacktestTab').then(m => ({ default: m.BacktestTab })));
 const AiTab = lazy(() => import('./components/ai/AiTab').then(m => ({ default: m.AiTab })));
+const SearchTab = lazy(() => import('./components/search/SearchTab').then(m => ({ default: m.SearchTab })));
 const TradingTab = lazy(() => import('./components/trading/TradingTab').then(m => ({ default: m.TradingTab })));
 const ValidationTab = lazy(() => import('./components/validation/ValidationTab').then(m => ({ default: m.ValidationTab })));
 
@@ -153,8 +154,8 @@ function Workspace() {
           </div>
         )}
 
-        {isFetching && !quantStats && activeTab !== 'trading' && <ResultsSkeleton />}
-        {!historicalData && !isFetching && !error && activeTab !== 'trading' && <EmptyState />}
+        {isFetching && !quantStats && activeTab !== 'trading' && activeTab !== 'search' && <ResultsSkeleton />}
+        {!historicalData && !isFetching && !error && activeTab !== 'trading' && activeTab !== 'search' && <EmptyState />}
 
         {/* Trading works on its own candles, so it does not need the portfolio analysis to have run */}
         {activeTab === 'trading' && (
@@ -163,8 +164,22 @@ function Workspace() {
           </Suspense>
         )}
 
+        {activeTab === 'search' && (
+          <Suspense fallback={<ResultsSkeleton />}>
+            <SearchTab
+              riskFreeRate={params.riskFreeRate}
+              onUse={({ tickers, benchmark, currency }) => {
+                controls.setSelectedTickers(tickers);
+                controls.setSelectedBenchmark(benchmark);
+                controls.setAnalysisCurrency(currency);
+                setActiveTab('dashboard');
+              }}
+            />
+          </Suspense>
+        )}
+
         {/* Previous results stay visible while a parameter change is being re-optimized */}
-        {showResults && activeTab !== 'trading' && (
+        {showResults && activeTab !== 'trading' && activeTab !== 'search' && (
           <Suspense fallback={<ResultsSkeleton />}>
           <div className="flex-1 min-h-[500px] flex flex-col gap-6 sm:gap-8 pb-12">
             {activeTab === 'dashboard' && (
