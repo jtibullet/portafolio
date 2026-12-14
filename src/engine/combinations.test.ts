@@ -179,3 +179,22 @@ describe('runCombinationWalkForward', () => {
     expect(runCombinationWalkForward({ ...input, windowDays: 2000 }).ok).toBe(false);
   });
 });
+
+describe('walk-forward references', () => {
+  const { symbols, rows } = makeData(12, 800, () => 0.0003, 4);
+  const base = {
+    universe: symbols, windowDays: 252, muSource: 'historical' as const, riskFreeRate: 0.02, k: 4, minWeight: 0.05, maxWeight: 0.5,
+    baseCurrency: 'USD' as const, restarts: 3, randomPortfolios: 5, costs: { commission: 0, spread: 0.001, fx: 0.005 } as any,
+  };
+  it('drops the benchmark path when its prices are missing', () => {
+    const r = runCombinationWalkForward({ ...base, historicalData: rows as any, benchmark: 'MISSING' });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.paths.map(p => p.id)).toEqual(['rule', 'universe', 'random']);
+  });
+  it('random reference is one real random portfolio (volatility not below the universe)', () => {
+    const r = runCombinationWalkForward({ ...base, historicalData: rows as any, benchmark: 'BENCH' });
+    if (!r.ok) throw new Error('failed');
+    const vol = (id: string) => r.paths.find(p => p.id === id)!.metrics.volatility;
+    expect(vol('random')).toBeGreaterThan(vol('universe') * 0.9);
+  });
+});

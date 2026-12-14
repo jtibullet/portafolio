@@ -513,8 +513,9 @@ export function runCombinationWalkForward(input: WalkForwardInput): WalkForwardR
   const ruleSim = simulateTargets(returns, rebalances, ruleTargets, length, tradeRate);
   const uniSim = simulateTargets(returns, rebalances, universeTargets, length, tradeRate);
   const randomValues = randomTargets.map(t => simulateTargets(returns, rebalances, t, length, tradeRate).values);
-  const avgRandom = randomValues.length
-    ? randomValues[0].map((_, i) => randomValues.reduce((s, v) => s + v[i], 0) / randomValues.length)
+  // The median-Sharpe random portfolio: averaging the paths would diversify away the single-name risk a real 7-asset pick carries
+  const medianRandom = randomValues.length
+    ? randomValues.map(v => ({ v, sharpe: pathMetrics(v, riskFreeRate).sharpe })).sort((a, b) => a.sharpe - b.sharpe)[Math.floor(randomValues.length / 2)].v
     : uniSim.values;
 
   const start = rebalances[0];
@@ -530,8 +531,10 @@ export function runCombinationWalkForward(input: WalkForwardInput): WalkForwardR
   const years = (length - 1 - start) / TRADING_DAYS;
   const frequency = Array.from(pickCount.entries()).map(([ticker, c]) => ({ ticker, share: c / Math.max(picks.length, 1) })).sort((a, b) => b.share - a.share);
   const series: { id: PathId; values: number[] }[] = [
-    { id: 'rule', values: ruleSim.values }, { id: 'universe', values: uniSim.values }, { id: 'random', values: avgRandom }, { id: 'benchmark', values: benchValues },
+    { id: 'rule', values: ruleSim.values }, { id: 'universe', values: uniSim.values }, { id: 'random', values: medianRandom },
   ];
+  // A benchmark that failed to download is left out rather than drawn as a flat 0% line
+  if (benchPrices.some(p => p !== null)) series.push({ id: 'benchmark', values: benchValues });
   return {
     ok: true,
     dates: dates.slice(start),
