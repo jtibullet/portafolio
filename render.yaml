@@ -22,3 +22,7 @@ services:
         sync: false
       - key: SESSION_SECRET   # generated once by Render
         generateValue: true
+      - key: RESEND_API_KEY   # optional: email alerts; type it in the Render dashboard
+        sync: false
+      - key: ALERT_EMAIL_TO   # optional: where alerts are sent
+        sync: false

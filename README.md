@@ -112,3 +112,18 @@ Publishing on Render (about US$7/month plus ~US$0.25/month for the 1 GB disk):
 3. When asked for `APP_PASSWORD`, type the password you want. Render generates `SESSION_SECRET` itself.
 4. Wait for the first deploy, then open the `https://...onrender.com` address on your computer and phone.
 5. On the phone, use "Add to home screen" to install it like an app.
+
+## Trading signals and email alerts
+
+The **Trading** tab evaluates five rules (RSI, MACD, Bollinger, 50/200 cross, channel breakout) on daily, 1-hour or 15-minute candles, backtests each against buy and hold with your costs, sizes a position from risk (ATR stop) and keeps a watchlist saved on the server.
+
+Email alerts (the server checks the watchlist every `ALERT_CHECK_MINUTES`, default 15, and emails when a rule changes state):
+
+| Variable | Purpose |
+|---|---|
+| `RESEND_API_KEY` | API key from resend.com (free plan). Never put it in the code. |
+| `ALERT_EMAIL_TO` | Address that receives the alerts. With Resend's shared test sender this must be the email of your Resend account. |
+| `ALERT_EMAIL_FROM` | Optional sender, e.g. `Quant <alerts@yourdomain.com>` once you verify a domain in Resend. |
+| `ALERT_CHECK_MINUTES` | Optional, minutes between checks (minimum 5). |
+
+On Render add them in the service's Environment tab. Press "Send test email" in the Trading tab to confirm they work. Alerts only fire while the server is running, which is why the app needs to be published.

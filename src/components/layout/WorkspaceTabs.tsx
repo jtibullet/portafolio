@@ -9,6 +9,7 @@ const TABS: { id: TabId; label: MessageKey }[] = [
   { id: 'backtest', label: 'tabs.backtest' },
   { id: 'ai', label: 'tabs.ai' },
   { id: 'validation', label: 'tabs.validation' },
+  { id: 'trading', label: 'tabs.trading' },
 ];
 
 function ExchangeRateCard({ exchangeRate, rateLoading }: { exchangeRate: number | null; rateLoading: boolean }) {

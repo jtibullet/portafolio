@@ -7,6 +7,11 @@ import YahooFinanceRaw from "yahoo-finance2";
 import Database from "better-sqlite3";
 import { subYears, subMonths, format } from "date-fns";
 import { SESSION_COOKIE, SESSION_MAX_AGE_MS, createLoginLimiter, createToken, loadAuthConfig, loginPage, parseCookies, safeEqual, verifyToken } from "./server/auth";
+import { checkWatchlist, type AlertDeps } from "./server/alerts";
+import { loadEmailConfig, sendEmail } from "./server/email";
+import { createWatchlistStore, type WatchlistStore } from "./server/watchlist";
+import { INTERVALS, INTERVAL_MS, SIGNAL_STRATEGIES, type Interval, type SignalStrategy } from "./src/engine/signals";
+import type { Bar } from "./src/engine/indicators";
 import { alignRates, createPriceCache, createTtlCache, mapWithConcurrency, type PricePoint } from "./server/marketCache";
 
 const YahooFinance = (YahooFinanceRaw as any).default || YahooFinanceRaw;
@@ -24,6 +29,8 @@ const MAX_TICKERS = 40;
 const YAHOO_CONCURRENCY = 5;
 /** Yahoo symbol for the USD/CLP rate (CLP per USD) */
 const FX_SYMBOL = "CLP=X";
+/** Minutes between checks of the watchlist rules */
+const ALERT_CHECK_MINUTES = Math.max(5, Number(process.env.ALERT_CHECK_MINUTES) || 15);
 const SYMBOL_PATTERN = /^[A-Za-z0-9.\-=^]{1,20}$/;
 
 function parseSymbols(value: unknown): string[] | null {
@@ -72,7 +79,17 @@ try {
   console.error("Price cache tables unavailable; caching prices in memory instead.", err);
   priceCache = createPriceCache(null);
 }
+let watchlist: WatchlistStore | null = null;
+try {
+  if (db) watchlist = createWatchlistStore(db);
+} catch (err) {
+  console.error("Watchlist table unavailable; the watchlist and alerts are disabled.", err);
+}
+const emailConfig = loadEmailConfig();
 const exchangeRateCache = createTtlCache<number>(60 * 1000);
+const barsCache = createTtlCache<Bar[]>(5 * 60 * 1000);
+/** History requested per candle size: enough for the 200-bar average, within Yahoo's limits (1h: 730 days, 15m: 60 days) */
+const BAR_LOOKBACK_DAYS: Record<Interval, number> = { "1d": 730, "1h": 90, "15m": 30 };
 const metadataCache = createTtlCache<any>(12 * 60 * 60 * 1000);
 
 /** Daily adjusted closes from Yahoo Finance (3 attempts), or from the cache when fresh. Null if unavailable. */
@@ -97,6 +114,43 @@ async function fetchDailyHistory(symbol: string, period1: string, period2: strin
   }
   console.log(`Warning: Could not fetch ${symbol} - ${lastError?.message}`);
   return null;
+}
+
+/** OHLC candles from Yahoo Finance, cached for a few minutes. Null if unavailable. */
+async function fetchBars(symbol: string, interval: Interval): Promise<Bar[] | null> {
+  const key = `${symbol}|${interval}`;
+  const cached = barsCache.get(key);
+  if (cached) return cached;
+  try {
+    const end = new Date();
+    const start = new Date(end.getTime() - BAR_LOOKBACK_DAYS[interval] * 86_400_000);
+    const res = await yahooFinance.chart(symbol, { period1: start, period2: end, interval }, { validateResult: false });
+    const bars: Bar[] = (res?.quotes ?? [])
+      .filter((q: any) => [q.open, q.high, q.low, q.close].every((v: unknown) => typeof v === "number" && Number.isFinite(v)))
+      .map((q: any) => ({ time: new Date(q.date).toISOString(), open: q.open, high: q.high, low: q.low, close: q.close }));
+    if (bars.length === 0) return null;
+    barsCache.set(key, bars);
+    return bars;
+  } catch (err: any) {
+    console.log(`Warning: Could not fetch ${interval} candles for ${symbol} - ${err?.message}`);
+    return null;
+  }
+}
+
+const alertDeps = (store: WatchlistStore): AlertDeps => ({
+  fetchBars,
+  sendEmail: message => sendEmail(emailConfig, message),
+  saveCheck: (id, state, price, at) => store.saveCheck(id, state, price, at),
+});
+
+let alertRoundRunning = false;
+/** Checks every watched rule once; overlapping rounds are skipped. */
+async function runAlertRound() {
+  if (!watchlist || alertRoundRunning) return;
+  alertRoundRunning = true;
+  try { await checkWatchlist(watchlist.list(), alertDeps(watchlist)); }
+  catch (err) { console.error("Alert round failed:", err); }
+  finally { alertRoundRunning = false; }
 }
 
 async function startServer() {
@@ -628,6 +682,56 @@ async function startServer() {
 
   
 
+  // --- Trading: candles, watchlist and alerts ---
+  app.post("/api/ohlc", async (req, res) => {
+    const { symbol, interval } = req.body ?? {};
+    if (typeof symbol !== "string" || !SYMBOL_PATTERN.test(symbol) || !INTERVALS.includes(interval)) {
+      return res.status(400).json({ error: "Provide a valid symbol and an interval of 1d, 1h or 15m" });
+    }
+    const bars = await fetchBars(symbol, interval);
+    if (!bars) return res.status(502).json({ error: "Could not fetch candles for this symbol" });
+    res.json({ bars, intervalMs: INTERVAL_MS[interval as Interval] });
+  });
+
+  const watchlistState = () => ({
+    items: watchlist?.list() ?? [],
+    emailConfigured: emailConfig !== null,
+    checkEveryMinutes: ALERT_CHECK_MINUTES,
+  });
+
+  app.get("/api/watchlist", (req, res) => res.json(watchlistState()));
+
+  app.post("/api/watchlist", (req, res) => {
+    if (!watchlist) return res.status(503).json({ error: "Watchlist database is unavailable" });
+    const { symbol, strategy, interval } = req.body ?? {};
+    if (typeof symbol !== "string" || !SYMBOL_PATTERN.test(symbol) || !SIGNAL_STRATEGIES.includes(strategy) || !INTERVALS.includes(interval)) {
+      return res.status(400).json({ error: "Invalid watchlist entry" });
+    }
+    if (!watchlist.add(symbol.toUpperCase(), strategy as SignalStrategy, interval as Interval)) {
+      return res.status(409).json({ error: "Already in the watchlist, or the list is full" });
+    }
+    res.json(watchlistState());
+  });
+
+  app.delete("/api/watchlist/:id", (req, res) => {
+    if (!watchlist) return res.status(503).json({ error: "Watchlist database is unavailable" });
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || !watchlist.remove(id)) return res.status(404).json({ error: "Not found" });
+    res.json(watchlistState());
+  });
+
+  // Runs the rules now instead of waiting for the next scheduled round
+  app.post("/api/watchlist/check", async (req, res) => {
+    if (!watchlist) return res.status(503).json({ error: "Watchlist database is unavailable" });
+    await runAlertRound();
+    res.json(watchlistState());
+  });
+
+  app.post("/api/watchlist/test-email", async (req, res) => {
+    const result = await sendEmail(emailConfig, { subject: "Quant Portfolio: correo de prueba", text: "Si lees esto, las alertas por correo están bien configuradas." });
+    res.json({ result });
+  });
+
   if (!isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -645,6 +749,13 @@ async function startServer() {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
   });
+
+  if (watchlist) {
+    const timer = setInterval(() => { void runAlertRound(); }, ALERT_CHECK_MINUTES * 60 * 1000);
+    timer.unref();
+    setTimeout(() => { void runAlertRound(); }, 30_000).unref();
+    if (!emailConfig) console.warn("RESEND_API_KEY / ALERT_EMAIL_TO are not set: signal changes are tracked but no email is sent.");
+  }
 }
 
 startServer();
