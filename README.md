@@ -106,7 +106,9 @@ Environment variables (never put them in the code):
 
 Local test with a password (PowerShell): `$env:APP_PASSWORD="mi-clave"; npm run dev`.
 
-Publishing on Render (about US$7/month plus ~US$0.25/month for the 1 GB disk):
+**Free options (recommended):** see [`docs/DEPLOY.md`](docs/DEPLOY.md): run it on your own PC, or on a free Google Cloud e2-micro machine, and reach it privately from your phone with Tailscale. Setup scripts are in `deploy/`. Render's free plan is not suitable (it sleeps and loses its disk).
+
+Publishing on Render instead (paid: about US$7/month plus ~US$0.25/month for the 1 GB disk):
 1. Create an account at render.com and connect your GitHub account.
 2. New > Blueprint, pick this repository and the branch `main`. Render reads `render.yaml`.
 3. When asked for `APP_PASSWORD`, type the password you want. Render generates `SESSION_SECRET` itself.

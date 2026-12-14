@@ -750,7 +750,8 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  // HOST=127.0.0.1 keeps the app reachable only from this machine (and from Tailscale, which proxies to it)
+  app.listen(PORT, process.env.HOST || "0.0.0.0", () => {
     console.log(`Server running on port ${PORT}`);
   });
 
