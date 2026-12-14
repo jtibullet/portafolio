@@ -20,6 +20,7 @@ const FORMULAS = {
   riskParity: <>w<sub>i</sub> (Σw)<sub>i</sub> = w<sub>j</sub> (Σw)<sub>j</sub>  ∀ i, j</>,
   sortino: <>Sortino = (R<sub>p</sub> − R<sub>f</sub>) / σ<sub>down</sub>,  Calmar = R<sub>p</sub> / MDD</>,
   cost: <>C = |V| × (c + s / 2 + f<sub>x</sub>)</>,
+  positionSize: <>shares = min( E · r / (k · ATR),  E · m / P )</>,
 };
 
 const CONTENT: Record<Lang, { heading: string; subheading: string; sections: Section[] }> = {
@@ -132,6 +133,16 @@ const CONTENT: Record<Lang, { heading: string; subheading: string; sections: Sec
           { kind: 'p', parts: ['El ', { term: 'seguimiento', tip: 'Compra y mantención desde el cierre del día en que se guardó, sin rebalancear.' }, ' de un portafolio guardado compara su rendimiento real con el que implicaba su retorno esperado, exp(μ · días / 252) − 1, y con el benchmark. La proyección de Monte Carlo suma los aportes mensuales al final de cada mes (21 días hábiles) y estima la probabilidad de alcanzar la meta como la fracción de las 10.000 simulaciones que termina por sobre ella.'] },
         ],
       },
+      {
+        title: '12. Señales de trading y alertas',
+        blocks: [
+          { kind: 'p', parts: ['La pestaña Trading evalúa cinco reglas sobre velas OHLC (diarias, de 1 hora o de 15 minutos): ', { term: 'RSI', tip: 'Índice de fuerza relativa de Wilder con 14 velas; va de 0 a 100.' }, ' (compra bajo 30, sale sobre 50), ', { term: 'MACD', tip: 'EMA 12 menos EMA 26, comparada con su propia EMA de 9.' }, ', bandas de Bollinger (media de 20 ± 2 desviaciones: compra bajo la banda inferior, sale en la media), cruce de medias de 50 y 200 velas, y ruptura de canal (compra sobre el máximo de 20 velas, sale bajo el mínimo de 10). Los parámetros son los clásicos y no se optimizan: ajustarlos hasta que el pasado se vea bien solo produce resultados que no se repiten.'] },
+          { kind: 'p', parts: ['Cada regla decide al cierre de una vela con datos hasta esa vela, y la posición elegida gana el retorno de la vela siguiente (sin mirar el futuro). Cada compra o venta paga comisión y la mitad del spread. Se muestran retorno, Sharpe, caída máxima, número de compras, aciertos e inversión promedio, junto con comprar y mantener. Una regla que no supera a comprar y mantener con costos no aporta, aunque “gane dinero”. Con pocas compras los números son muy ruidosos.'] },
+          { kind: 'formula', formula: 'positionSize' },
+          { kind: 'p', parts: ['El ', { term: 'tamaño de la posición', tip: 'Cantidad que hace que perder hasta el stop cueste un porcentaje fijo del capital.' }, ' sale del riesgo: el stop se coloca a un múltiplo del ', { term: 'ATR', tip: 'Rango verdadero promedio (Wilder, 14 velas): cuánto se mueve el precio por vela, incluyendo los saltos.' }, ' bajo la entrada y la cantidad es capital × riesgo ÷ (múltiplo × ATR), limitada por el máximo por posición y redondeada hacia abajo (acciones enteras para .SN, fracciones de 4 decimales para el resto). Un stop no garantiza la salida al precio indicado: puede haber saltos.'] },
+          { kind: 'p', parts: ['Las alertas por correo las envía el servidor, no el navegador: cada cierto tiempo revisa las reglas de la lista de vigilancia con velas ya cerradas y escribe cuando una cambia de estado (la primera revisión solo guarda el estado). El correo sale por Resend con claves definidas como variables de entorno. Si el envío falla, el cambio se reintenta en la ronda siguiente.'] },
+        ],
+      },
     ],
   },
   en: {
@@ -241,6 +252,16 @@ const CONTENT: Record<Lang, { heading: string; subheading: string; sections: Sec
           { kind: 'p', parts: ['With the ', { term: 'analysis currency', tip: 'USD or CLP, in the parameters panel.' }, ' every price is expressed in one currency before computing returns, using each day\'s dollar rate (USD/CLP from Yahoo Finance). In CLP, a US stock rises when the dollar rises; in USD, a Chilean stock falls when the dollar rises.'] },
           { kind: 'p', parts: ['The calculator turns each trade into an order at the latest price: Chilean (.SN) stocks go through Zesty in pesos and the rest through Racional in dollars, with each broker\'s rules (whole or fractional shares and minimum order). Orders are rounded down, so some cash may stay uninvested. If you enter your current holdings, it flags the assets that drift from their target weight by more than the ', { term: 'rebalancing band', tip: 'Absolute distance, in percentage points, between the current and the target weight.' }, '.'] },
           { kind: 'p', parts: [{ term: 'Tracking', tip: 'Buy and hold from the close of the day it was saved, without rebalancing.' }, ' a saved portfolio compares its actual return with the one its expected return implied, exp(μ · days / 252) − 1, and with the benchmark. The Monte Carlo projection adds monthly contributions at the end of each month (21 trading days) and estimates the probability of reaching the goal as the share of the 10,000 simulations that end above it.'] },
+        ],
+      },
+      {
+        title: '12. Trading signals and alerts',
+        blocks: [
+          { kind: 'p', parts: ['The Trading tab evaluates five rules on OHLC candles (daily, 1-hour or 15-minute): ', { term: 'RSI', tip: 'Wilder\'s relative strength index over 14 candles; ranges from 0 to 100.' }, ' (buy below 30, exit above 50), ', { term: 'MACD', tip: '12-period EMA minus 26-period EMA, compared with its own 9-period EMA.' }, ', Bollinger bands (20-bar average ± 2 deviations: buy below the lower band, exit at the average), a 50/200-bar average cross, and channel breakout (buy above the 20-bar high, exit below the 10-bar low). The parameters are the textbook ones and are not optimized: tuning them until the past looks good only produces results that do not repeat.'] },
+          { kind: 'p', parts: ['Each rule decides at a candle close using data up to that candle, and the position it picks earns the next candle\'s return (no look-ahead). Every buy or sell pays commission and half the spread. The table shows return, Sharpe, max drawdown, number of buys, win rate and average exposure next to buy and hold. A rule that does not beat buy and hold after costs adds nothing, even if it “makes money”. With few buys the numbers are very noisy.'] },
+          { kind: 'formula', formula: 'positionSize' },
+          { kind: 'p', parts: ['The ', { term: 'position size', tip: 'The quantity that makes losing down to the stop cost a fixed percentage of the capital.' }, ' comes from risk: the stop sits a multiple of the ', { term: 'ATR', tip: 'Average true range (Wilder, 14 candles): how far price moves per candle, including gaps.' }, ' below the entry, and the quantity is capital × risk ÷ (multiple × ATR), limited by the maximum per position and rounded down (whole shares for .SN, 4-decimal fractions otherwise). A stop does not guarantee an exit at that price: gaps happen.'] },
+          { kind: 'p', parts: ['Email alerts are sent by the server, not the browser: every so often it checks the watchlist rules on completed candles and writes when one changes state (the first check only records the state). Email goes through Resend with keys set as environment variables. If sending fails, the change is retried in the next round.'] },
         ],
       },
     ],
