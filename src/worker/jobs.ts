@@ -6,6 +6,7 @@ import { prepareAnalysis, optimizePreparedAnalysis, type AnalysisInput } from '.
 import { runBlackLittermanAnalysis, type BlackLittermanInput } from '../engine/blackLittermanAnalysis';
 import { runMonteCarlo } from '../monteCarlo';
 import { runBacktest, type BacktestInput } from '../engine/backtest';
+import { runCombinationSearch, runCombinationWalkForward, type CombinationInput, type WalkForwardInput } from '../engine/combinations';
 
 export async function analyzeJob(input: AnalysisInput) {
   const prepared = prepareAnalysis(input);
@@ -27,6 +28,8 @@ export const JOBS = {
   analyze: analyzeJob,
   blackLitterman: (input: BlackLittermanInput) => runBlackLittermanAnalysis(input),
   backtest: (input: BacktestInput) => runBacktest(input),
+  combinationSearch: (input: CombinationInput) => runCombinationSearch(input),
+  combinationWalkForward: (input: WalkForwardInput) => runCombinationWalkForward(input),
   monteCarlo: (input: MonteCarloInput) => runMonteCarlo(input.initialAmount, input.expectedReturn, input.volatility, input.years, 10000, 100, undefined,
     { monthlyContribution: input.monthlyContribution, goal: input.goal }),
 };

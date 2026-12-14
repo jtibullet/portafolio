@@ -21,6 +21,7 @@ const FORMULAS = {
   sortino: <>Sortino = (R<sub>p</sub> − R<sub>f</sub>) / σ<sub>down</sub>,  Calmar = R<sub>p</sub> / MDD</>,
   cost: <>C = |V| × (c + s / 2 + f<sub>x</sub>)</>,
   positionSize: <>shares = min( E · r / (k · ATR),  E · m / P )</>,
+  deflatedSharpe: <>DSR = Φ( (SR − SR₀) · √(T − 1) / √(1 − γ₃·SR + (γ₄ − 1)/4 · SR²) ),  SR₀ = √V · [ (1 − γ)·Φ⁻¹(1 − 1/N) + γ·Φ⁻¹(1 − 1/(N·e)) ]</>,
 };
 
 const CONTENT: Record<Lang, { heading: string; subheading: string; sections: Section[] }> = {
@@ -143,6 +144,17 @@ const CONTENT: Record<Lang, { heading: string; subheading: string; sections: Sec
           { kind: 'p', parts: ['Las alertas por correo las envía el servidor, no el navegador: cada cierto tiempo revisa las reglas de la lista de vigilancia con velas ya cerradas y escribe cuando una cambia de estado (la primera revisión solo guarda el estado). El correo sale por Resend con claves definidas como variables de entorno. Si el envío falla, el cambio se reintenta en la ronda siguiente.'] },
         ],
       },
+      {
+        title: '13. Búsqueda de la mejor combinación de activos',
+        blocks: [
+          { kind: 'p', parts: ['La pestaña Búsqueda elige k activos (7 por defecto) dentro del NASDAQ-100, el IPSA o una lista propia. Para cada combinación se calcula la cartera de ', { term: 'máximo Sharpe', tip: 'Pesos entre el mínimo y el máximo elegidos que maximizan (retorno − tasa libre de riesgo) / volatilidad, resuelto con programación cuadrática.' }, ' con retornos esperados de la media histórica o de ARIMA y covarianza de Ledoit-Wolf, estimados solo con la ventana elegida.'] },
+          { kind: 'p', parts: ['Como C(100, 7) supera los 16.000 millones de combinaciones, la búsqueda no es exhaustiva: es una ', { term: 'búsqueda local', tip: 'Parte de varias combinaciones iniciales y cambia un activo por otro mientras el Sharpe optimizado mejore. Un filtro barato de igual peso ordena los cambios y solo los mejores se optimizan de verdad.' }, ' con varios puntos de partida. Encuentra buenas combinaciones, no garantiza la mejor.'] },
+          { kind: 'p', parts: ['Elegir el mejor entre miles de intentos infla el Sharpe por puro azar. El ', { term: 'Sharpe ajustado (deflated)', tip: 'Bailey y López de Prado: probabilidad de que el Sharpe verdadero supere lo que el mejor de N intentos mostraría solo por suerte.' }, ' lo corrige con el número de combinaciones examinadas N, la dispersión de Sharpe entre combinaciones al azar V (estimada con 200 muestras), la asimetría γ₃, la curtosis γ₄ y el largo T de la ventana. Es una aproximación: las combinaciones examinadas no son independientes y con ARIMA el Sharpe de búsqueda no es un retorno observado.'] },
+          { kind: 'formula', formula: 'deflatedSharpe' },
+          { kind: 'p', parts: ['La prueba real es el ', { term: 'walk-forward', tip: 'Cada trimestre se repite la búsqueda usando solo datos anteriores a esa fecha y se mantiene la cartera elegida hasta el siguiente trimestre.' }, ': se compara la regla "elegir los mejores k cada trimestre" contra todo el universo con igual peso, la cartera mediana (por Sharpe) de 20 carteras de k activos al azar y la referencia, todo con los costos configurados. Si la regla no supera a las carteras al azar, la selección no agrega valor aunque el Sharpe de la búsqueda se vea alto.'] },
+          { kind: 'p', parts: ['Límites: el universo son los miembros actuales de cada índice, así que las empresas que salieron o quebraron no aparecen (sesgo de supervivencia, que mejora los resultados). El IPSA se mide con su índice de precios en pesos, sin dividendos. Yahoo puede rechazar algunos símbolos; se informan y se omiten.'] },
+        ],
+      },
     ],
   },
   en: {
@@ -262,6 +274,17 @@ const CONTENT: Record<Lang, { heading: string; subheading: string; sections: Sec
           { kind: 'formula', formula: 'positionSize' },
           { kind: 'p', parts: ['The ', { term: 'position size', tip: 'The quantity that makes losing down to the stop cost a fixed percentage of the capital.' }, ' comes from risk: the stop sits a multiple of the ', { term: 'ATR', tip: 'Average true range (Wilder, 14 candles): how far price moves per candle, including gaps.' }, ' below the entry, and the quantity is capital × risk ÷ (multiple × ATR), limited by the maximum per position and rounded down (whole shares for .SN, 4-decimal fractions otherwise). A stop does not guarantee an exit at that price: gaps happen.'] },
           { kind: 'p', parts: ['Email alerts are sent by the server, not the browser: every so often it checks the watchlist rules on completed candles and writes when one changes state (the first check only records the state). Email goes through Resend with keys set as environment variables. If sending fails, the change is retried in the next round.'] },
+        ],
+      },
+      {
+        title: '13. Best asset combination search',
+        blocks: [
+          { kind: 'p', parts: ['The Search tab picks k assets (7 by default) inside the NASDAQ-100, the IPSA or a custom list. For each combination it computes the ', { term: 'maximum Sharpe', tip: 'Weights between the chosen minimum and maximum that maximize (return − risk-free rate) / volatility, solved by quadratic programming.' }, ' portfolio with expected returns from the historical mean or ARIMA and a Ledoit-Wolf covariance, estimated only on the chosen window.'] },
+          { kind: 'p', parts: ['Since C(100, 7) is over 16 billion combinations, the search is not exhaustive: it is a ', { term: 'local search', tip: 'It starts from several initial combinations and swaps one asset for another while the optimized Sharpe improves. A cheap equal-weight screen ranks the swaps and only the best ones are truly optimized.' }, ' with several starting points. It finds good combinations; it does not guarantee the best.'] },
+          { kind: 'p', parts: ['Picking the best of thousands of tries inflates the Sharpe by pure chance. The ', { term: 'deflated Sharpe', tip: 'Bailey and López de Prado: probability that the true Sharpe is above what the best of N tries would show by luck alone.' }, ' corrects for it with the number of combinations examined N, the Sharpe dispersion across random combinations V (estimated from 200 samples), skewness γ₃, kurtosis γ₄ and the window length T. It is an approximation: the combinations examined are not independent and, with ARIMA, the search Sharpe is not an observed return.'] },
+          { kind: 'formula', formula: 'deflatedSharpe' },
+          { kind: 'p', parts: ['The real test is the ', { term: 'walk-forward', tip: 'Every quarter the search is repeated using only data before that date, and the chosen portfolio is held until the next quarter.' }, ': the rule "pick the best k every quarter" is compared with the whole universe at equal weight, the median (by Sharpe) of 20 random k-asset portfolios and the benchmark, all with the configured costs. If the rule does not beat random portfolios, the selection adds no value even if the search Sharpe looks high.'] },
+          { kind: 'p', parts: ['Limits: the universe is each index\'s current members, so companies that left or failed are missing (survivorship bias, which improves results). The IPSA is measured with its price index in pesos, without dividends. Yahoo may reject some symbols; they are reported and skipped.'] },
         ],
       },
     ],
