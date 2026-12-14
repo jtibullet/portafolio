@@ -13,14 +13,18 @@ try {
   const j = await res.json();
   if (!res.ok) bad.push(`/api/historical HTTP ${res.status}: ${JSON.stringify(j).slice(0, 200)}`);
   else {
-    const raw = JSON.stringify(j);
-    if (/NaN|null,null/.test(raw)) bad.push('NaN/null runs in response');
-    console.log('response keys:', Object.keys(j));
-    for (const [k, v] of Object.entries(j.historicalData ?? j.data ?? {})) {
-      const n = Array.isArray(v) ? v.length : Object.keys(v).length;
-      console.log(k, n, 'points');
-      if (n < 400) bad.push(`${k}: only ${n} points for 3 years`);
+    const rows = Array.isArray(j.data) ? j.data : [];
+    if (rows.length < 400) bad.push(`only ${rows.length} dated rows for 3 years`);
+    if (j.failedSymbols?.length) bad.push(`symbols that failed: ${j.failedSymbols.join(', ')}`);
+    for (const sym of j.symbols ?? []) {
+      const vals = rows.map(r => r[sym]).filter(v => v !== null && v !== undefined);
+      const nonFinite = vals.filter(v => !Number.isFinite(v) || v <= 0).length;
+      console.log(`${sym}: ${vals.length}/${rows.length} prices, last ${vals.at(-1)}`);
+      if (vals.length < 400) bad.push(`${sym}: only ${vals.length} prices for 3 years`);
+      if (nonFinite) bad.push(`${sym}: ${nonFinite} non-finite or non-positive prices`);
     }
+    const fxVals = (j.fx ?? []).filter(v => v !== null && v !== undefined);
+    if (fxVals.length) console.log(`fx CLP per USD: ${fxVals.length} points, last ${fxVals.at(-1)}`);
     if (!j.fx) bad.push('missing fx series (CLP=X)');
   }
 } catch (e) { bad.push(String(e)); }
