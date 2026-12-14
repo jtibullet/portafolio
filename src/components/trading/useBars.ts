@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import type { Bar } from '../../engine/indicators';
 import type { Interval } from '../../engine/signals';
 
-export interface BarsRequest { symbol: string; interval: Interval }
+/** `nonce` changes on every press of Load, so the same symbol can be downloaded again (e.g. after a failure) */
+export interface BarsRequest { symbol: string; interval: Interval; nonce?: number }
 
 /** Downloads candles for the committed request (symbol + candle size). */
 export function useBars(request: BarsRequest | null) {
@@ -18,7 +19,7 @@ export function useBars(request: BarsRequest | null) {
     fetch('/api/ohlc', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(request),
+      body: JSON.stringify({ symbol: request.symbol, interval: request.interval }),
     })
       .then(async res => {
         const json = await res.json().catch(() => null);
@@ -28,7 +29,7 @@ export function useBars(request: BarsRequest | null) {
       .catch(() => { if (!cancelled) { setBars(null); setFailed(true); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [request?.symbol, request?.interval]);
+  }, [request?.symbol, request?.interval, request?.nonce]);
 
   return { bars, loading, failed };
 }

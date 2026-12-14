@@ -727,7 +727,11 @@ async function startServer() {
     res.json(watchlistState());
   });
 
+  let lastTestEmail = 0;
   app.post("/api/watchlist/test-email", async (req, res) => {
+    // One test email every 30 s, so the button cannot be used to flood the inbox or burn the Resend quota
+    if (Date.now() - lastTestEmail < 30_000) return res.status(429).json({ result: "failed" });
+    lastTestEmail = Date.now();
     const result = await sendEmail(emailConfig, { subject: "Quant Portfolio: correo de prueba", text: "Si lees esto, las alertas por correo están bien configuradas." });
     res.json({ result });
   });

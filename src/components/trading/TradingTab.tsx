@@ -69,7 +69,7 @@ export function TradingTab({ quickSymbols }: { quickSymbols: string[] }) {
     if (!clean) return;
     setDraftSymbol(clean);
     set({ symbol: clean, interval });
-    setRequest({ symbol: clean, interval });
+    setRequest(prev => ({ symbol: clean, interval, nonce: (prev?.nonce ?? 0) + 1 }));
   };
 
   const loadedSymbol = request?.symbol ?? s.symbol;

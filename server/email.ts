@@ -26,6 +26,8 @@ export async function sendEmail(
     const res = await fetchImpl("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${config.apiKey}`, "Content-Type": "application/json" },
+      // A hung request must not stall the alert rounds forever
+      signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ from: config.from, to: [config.to], subject: message.subject, text: message.text }),
     });
     if (!res.ok) {
