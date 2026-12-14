@@ -87,3 +87,9 @@ streamlit run main.py
   other versions need C++ build tools.
 - **Saved portfolios disabled**: the server could not open `portfolios.db`; check file permissions
   or move the file aside. It is never deleted automatically.
+
+## Verification loop
+
+- `npm run verify`: lint + tests + build + browser smoke (ES/EN, light/dark, desktop/mobile). A change is done only when this passes.
+- `npm run check:live`: run on your own computer (needs Yahoo Finance access) to sanity-check real data.
+- Optional `DB_PATH` env var sets where the SQLite file lives.

@@ -8,7 +8,10 @@
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --define:IS_PROD_BUILD=true --outfile=dist/server.cjs",
     "start": "node dist/server.cjs",
     "lint": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "check:live": "node scripts/check-live-data.mjs",
+    "verify": "npm run lint && npm test && npm run build && npm run smoke"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

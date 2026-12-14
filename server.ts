@@ -42,7 +42,7 @@ process.on('unhandledRejection', (reason, promise) => {
 // The file is never deleted automatically so saved portfolios are not lost.
 let db: Database.Database | null = null;
 try {
-  db = new Database("portfolios.db");
+  db = new Database(process.env.DB_PATH || "portfolios.db");
   db.exec(`
     CREATE TABLE IF NOT EXISTS portfolios (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
