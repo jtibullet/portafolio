@@ -6,6 +6,7 @@ import { createServer as createViteServer } from "vite";
 import YahooFinanceRaw from "yahoo-finance2";
 import Database from "better-sqlite3";
 import { subYears, subMonths, format } from "date-fns";
+import { SESSION_COOKIE, SESSION_MAX_AGE_MS, createLoginLimiter, createToken, loadAuthConfig, loginPage, parseCookies, safeEqual, verifyToken } from "./server/auth";
 import { alignRates, createPriceCache, createTtlCache, mapWithConcurrency, type PricePoint } from "./server/marketCache";
 
 const YahooFinance = (YahooFinanceRaw as any).default || YahooFinanceRaw;
@@ -102,11 +103,54 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
+  // Behind Render's proxy: needed for req.ip and req.secure
+  app.set("trust proxy", 1);
   app.use(express.json());
+
+  // --- Authentication (single password from APP_PASSWORD; disabled when it is not set) ---
+  const auth = loadAuthConfig();
+  const loginLimiter = createLoginLimiter();
+  if (!auth.enabled && process.env.RENDER) {
+    // Render sets RENDER=true. Never publish portfolios to the internet without a password.
+    console.error("APP_PASSWORD is not set on Render: refusing to start. Add it in the service's Environment tab.");
+    process.exit(1);
+  }
+  if (!auth.enabled) console.warn("APP_PASSWORD is not set: the app is OPEN to anyone who can reach it.");
+  else if (auth.ephemeralSecret) console.warn("SESSION_SECRET is not set: sign-ins will be lost on every restart.");
+  const isLoggedIn = (req: express.Request) => verifyToken(auth.secret, parseCookies(req.headers.cookie)[SESSION_COOKIE]);
+  const pageLang = (req: express.Request): "es" | "en" => (req.headers["accept-language"] ?? "").toString().toLowerCase().startsWith("en") ? "en" : "es";
+  const cookieFlags = (req: express.Request) => `Path=/; HttpOnly; SameSite=Lax${req.secure ? "; Secure" : ""}`;
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
+
+  if (auth.enabled) {
+    app.get("/login", (req, res) => res.type("html").send(loginPage(pageLang(req))));
+    app.post("/login", express.urlencoded({ extended: false, limit: "2kb" }), (req, res) => {
+      const key = req.ip ?? "unknown";
+      if (loginLimiter.isBlocked(key)) return res.status(429).type("html").send(loginPage(pageLang(req), "blocked"));
+      const given = typeof req.body?.password === "string" ? req.body.password : "";
+      if (!safeEqual(given, auth.password)) {
+        loginLimiter.recordFailure(key);
+        return res.status(401).type("html").send(loginPage(pageLang(req), "wrong"));
+      }
+      loginLimiter.reset(key);
+      res.setHeader("Set-Cookie", `${SESSION_COOKIE}=${createToken(auth.secret)}; Max-Age=${Math.floor(SESSION_MAX_AGE_MS / 1000)}; ${cookieFlags(req)}`);
+      res.redirect(303, "/");
+    });
+    app.post("/logout", (req, res) => {
+      res.setHeader("Set-Cookie", `${SESSION_COOKIE}=; Max-Age=0; ${cookieFlags(req)}`);
+      res.redirect(303, "/login");
+    });
+    // Everything below requires a valid session (static files, the app shell and every /api route)
+    app.use((req, res, next) => {
+      if (req.path === "/api/health" || isLoggedIn(req)) return next();
+      if (req.path.startsWith("/api/")) return res.status(401).json({ error: "Authentication required" });
+      res.redirect(303, "/login");
+    });
+  }
+  app.get("/api/session", (req, res) => res.json({ authRequired: auth.enabled }));
 
   app.get("/api/exchange-rate", async (req, res) => {
     try {

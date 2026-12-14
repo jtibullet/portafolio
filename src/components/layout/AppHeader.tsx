@@ -1,4 +1,5 @@
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { useI18n, type Lang } from '../../i18n';
 import type { ThemePreference } from '../../hooks/useTheme';
@@ -41,6 +42,24 @@ function ThemeToggle({ preference, onChange }: { preference: ThemePreference; on
   );
 }
 
+/** Shown only when the server requires a password (APP_PASSWORD set) */
+function LogoutButton() {
+  const { t } = useI18n();
+  const [required, setRequired] = useState(false);
+  useEffect(() => {
+    fetch('/api/session').then(r => r.json()).then(j => setRequired(j?.authRequired === true)).catch(() => {});
+  }, []);
+  if (!required) return null;
+  return (
+    <form method="post" action="/logout">
+      <button type="submit" className="flex items-center gap-1 border border-ink px-2 py-1 text-[10px] font-mono uppercase font-bold bg-white text-zinc-600 hover:bg-zinc-100 transition-colors" title={t('app.logout')}>
+        <LogOut size={12} />
+        <span className="sr-only sm:not-sr-only">{t('app.logout')}</span>
+      </button>
+    </form>
+  );
+}
+
 export function AppHeader({ onShowMethodology, theme, onThemeChange }: {
   onShowMethodology: () => void;
   theme: ThemePreference;
@@ -56,6 +75,7 @@ export function AppHeader({ onShowMethodology, theme, onThemeChange }: {
       <div className="flex flex-wrap items-center gap-2">
         <LanguageToggle />
         <ThemeToggle preference={theme} onChange={onThemeChange} />
+        <LogoutButton />
         <button
           onClick={onShowMethodology}
           className="flex items-center gap-2 bg-ink text-paper px-3 sm:px-4 py-2 text-xs font-mono uppercase font-bold hover:bg-zinc-800 transition-colors"

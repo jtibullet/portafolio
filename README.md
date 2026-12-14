@@ -93,3 +93,22 @@ streamlit run main.py
 - `npm run verify`: lint + tests + build + browser smoke (ES/EN, light/dark, desktop/mobile). A change is done only when this passes.
 - `npm run check:live`: run on your own computer (needs Yahoo Finance access) to sanity-check real data.
 - Optional `DB_PATH` env var sets where the SQLite file lives.
+
+## Authentication and deployment (Render)
+
+Environment variables (never put them in the code):
+
+| Variable | Purpose |
+|---|---|
+| `APP_PASSWORD` | Password for the login page. If unset, the app is open (fine for local use only). |
+| `SESSION_SECRET` | Long random text that signs the session cookie. Without it, sign-ins end on every restart. |
+| `DB_PATH` | Where the SQLite file lives. On Render it must point inside the persistent disk (`/data/portfolios.db`). |
+
+Local test with a password (PowerShell): `$env:APP_PASSWORD="mi-clave"; npm run dev`.
+
+Publishing on Render (about US$7/month plus ~US$0.25/month for the 1 GB disk):
+1. Create an account at render.com and connect your GitHub account.
+2. New > Blueprint, pick this repository and the branch `main`. Render reads `render.yaml`.
+3. When asked for `APP_PASSWORD`, type the password you want. Render generates `SESSION_SECRET` itself.
+4. Wait for the first deploy, then open the `https://...onrender.com` address on your computer and phone.
+5. On the phone, use "Add to home screen" to install it like an app.

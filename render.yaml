@@ -1,0 +1,24 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: quant-portfolio
+    runtime: node
+    plan: starter            # paid plan: stays awake and allows a persistent disk
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DB_PATH
+        value: /data/portfolios.db
+      - key: APP_PASSWORD     # you type it in the Render dashboard; never committed
+        sync: false
+      - key: SESSION_SECRET   # generated once by Render
+        generateValue: true

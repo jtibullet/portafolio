@@ -20,6 +20,34 @@ async function waitUp() {
 }
 
 const failures = [];
+
+// Authentication check: a second server with a password must block everything until login
+{
+  const AUTH_PORT = '3113', base = `http://localhost:${AUTH_PORT}`;
+  const authServer = spawn('node', ['dist/server.cjs'], { env: { ...process.env, PORT: AUTH_PORT, NODE_ENV: 'production', DB_PATH: ':memory:', APP_PASSWORD: 'test-pass', SESSION_SECRET: 'x'.repeat(32) }, stdio: 'ignore' });
+  try {
+    for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/api/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 500)); }
+    const api = await fetch(base + '/api/portfolios');
+    if (api.status !== 401) failures.push(`auth: /api/portfolios without login returned ${api.status}, expected 401`);
+    const page = await fetch(base + '/', { redirect: 'manual' });
+    if (page.status !== 303 || !page.headers.get('location')?.includes('/login')) failures.push('auth: / did not redirect to /login');
+    const bad = await fetch(base + '/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'password=nope', redirect: 'manual' });
+    if (bad.status !== 401) failures.push(`auth: wrong password returned ${bad.status}, expected 401`);
+    const ok = await fetch(base + '/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'password=test-pass', redirect: 'manual' });
+    const cookie = ok.headers.get('set-cookie')?.split(';')[0];
+    if (ok.status !== 303 || !cookie) failures.push('auth: correct password did not log in');
+    else {
+      const withCookie = await fetch(base + '/api/portfolios', { headers: { cookie } });
+      if (withCookie.status === 401) failures.push('auth: valid session was rejected');
+      const shell = await fetch(base + '/', { headers: { cookie } });
+      if (!shell.ok) failures.push(`auth: app shell with session returned ${shell.status}`);
+    }
+    const manifest = await fetch(base + '/manifest.webmanifest', { redirect: 'manual' });
+    if (manifest.status !== 303 && manifest.status !== 401) failures.push('auth: static files must also require login');
+  } catch (e) { failures.push('auth: ' + e); }
+  try { authServer.kill(); } catch {}
+}
+
 try {
   await waitUp();
   const browser = await chromium.launch();
