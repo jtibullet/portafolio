@@ -5,6 +5,7 @@ export const en: Record<keyof typeof es, string> = {
   'app.subtitle': 'Institutional Portfolio Optimization Engine',
   'app.methodology': '📖 Methodology & Proof',
   'app.language': 'Language',
+  'app.logout': 'Sign out',
   'theme.label': 'Theme',
   'theme.light': 'Light',
   'theme.dark': 'Dark',

@@ -4,6 +4,7 @@ export const es = {
   'app.subtitle': 'Motor de optimización de portafolios',
   'app.methodology': '📖 Metodología',
   'app.language': 'Idioma',
+  'app.logout': 'Salir',
   'theme.label': 'Tema',
   'theme.light': 'Claro',
   'theme.dark': 'Oscuro',
